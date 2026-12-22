@@ -1,41 +1,63 @@
 name: Build IRON ASSISTANT APK
+
 on:
   push:
     branches: ["main"]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     name: Compile Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install Android SDK 35
+
+      # Do not use setup-android here: its legacy "tools" package lookup
+      # causes the exact failure shown in the user's Actions log.
+      - name: Configure preinstalled Android SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          sdkmanager --version
+
+      - name: Accept SDK licenses and install required packages
+        run: |
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+          sdkmanager --sdk_root="$ANDROID_HOME" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
       - name: Install Gradle 8.9
         run: |
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
           echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+
       - name: Verify toolchain
         run: |
           java -version
           gradle --version
-          sdkmanager --list_installed
+          sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
+
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
+
       - name: Package APK ZIP
         run: |
           mkdir -p dist
@@ -43,6 +65,7 @@ jobs:
           cd dist
           sha256sum IRON-ASSISTANT-debug.apk > SHA256SUMS.txt
           zip -9 IRON-ASSISTANT-APK.zip IRON-ASSISTANT-debug.apk SHA256SUMS.txt
+
       - name: Upload APK and ZIP
         uses: actions/upload-artifact@v4
         with:
