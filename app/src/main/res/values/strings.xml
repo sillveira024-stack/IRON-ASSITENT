@@ -1,0 +1,4 @@
+<resources>
+ <string name="app_name">IRON ASSISTANT</string>
+ <string name="accessibility_description">Executa ações de acessibilidade solicitadas pelo usuário, sem coletar conteúdo da tela.</string>
+</resources>
